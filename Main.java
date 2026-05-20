@@ -17,7 +17,6 @@ public class Main {
         Registry registry = LocateRegistry.getRegistry(args[0], 1099);
         System.out.println(Arrays.toString(registry.list()));
         ServiceDistributeur server = (ServiceDistributeur) registry.lookup("distributeur") ;
-        tableauBlanc.setServer(server);
         server.enregistrerClient(tableau);
 
         String s;

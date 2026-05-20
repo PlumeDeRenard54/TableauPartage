@@ -12,6 +12,9 @@ import java.io.File;
 import java.io.IOException;
 import java.rmi.RemoteException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
@@ -24,9 +27,9 @@ public class TableauBlanc implements ServiceTableauBlanc{
     JPanel    canevas;
     Color     couleur_courante   = Color.black;
     Color[]   couleurs_possibles = { Color.black, Color.white, Color.blue, Color.green, Color.red, Color.yellow };
-    ServiceDistributeur server;
+    Map<String,ServiceTableauBlanc> interlocuteurs = new HashMap<>();
     boolean dessinEnvoye = false;
-       
+
     public JPanel CreerPaletteCouleur() { // Pallette des couleurs possibles
         final JPanel p = new JPanel() {
             public void paint(Graphics g) {
@@ -60,52 +63,55 @@ public class TableauBlanc implements ServiceTableauBlanc{
         return (p);
     }
 
-    public void setServer(ServiceDistributeur server){
-        this.server = server;
-    }
-
     public TableauBlanc() {
-        canevas = new JPanel();                                      // Création de la zone de dessin
-        canevas.setPreferredSize( new Dimension(300, 300) );
-        JPanel palette = CreerPaletteCouleur();                      // Création de la zone de couleur (voir plus haut)
-        JPanel global = new JPanel();                                // Créer un panel global et y poser la palette et le canevas
-        global.setLayout( new BorderLayout() );
-        global.add( canevas, BorderLayout.CENTER);
-        global.add( palette, BorderLayout.SOUTH);
-        JFrame fenetre = new JFrame();                               // Créer une fenêtre avec le panel global
-        fenetre.setContentPane( global );
+        canevas = new JPanel(); // Création de la zone de dessin
+        canevas.setPreferredSize(new Dimension(300, 300));
+        JPanel palette = CreerPaletteCouleur(); // Création de la zone de couleur (voir plus haut)
+        JPanel global = new JPanel(); // Créer un panel global et y poser la palette et le canevas
+        global.setLayout(new BorderLayout());
+        global.add(canevas, BorderLayout.CENTER);
+        global.add(palette, BorderLayout.SOUTH);
+        JFrame fenetre = new JFrame(); // Créer une fenêtre avec le panel global
+        fenetre.setContentPane(global);
         fenetre.pack();
-        fenetre.setVisible( true );
-        fenetre.setDefaultCloseOperation( JFrame.EXIT_ON_CLOSE );
+        fenetre.setVisible(true);
+        fenetre.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+
+        canevas.addMouseMotionListener(new MouseMotionListener() { // Gestion des mouvements de souris
+            public void mouseDragged(MouseEvent arg0) {
+                Dessin d = new Dessin();
+                d.x = arg0.getX();
+                d.y = arg0.getY();
+                d.c = couleur_courante;
+
+                afficherMessage(d);
+                partagerMessage(d);
+                // Voir la méthode plus haut 
+            }
+
+            public void mouseMoved(MouseEvent arg0) {
+            }
+        });
+    }
     
-        canevas.addMouseMotionListener( new MouseMotionListener() {  // Gestion des mouvements de souris
-		public void mouseDragged(MouseEvent arg0) {
-		    Dessin d = new Dessin();
-		    d.x = arg0.getX();
-		    d.y = arg0.getY();
-		    d.c = couleur_courante;
-            
-            if (server == null){
-		        afficherMessage(d);  
-            }else{
-                try {
-                    server.distribuerMessage(d);
-                } catch (RemoteException e) {
-                    // TODO Auto-generated catch block
-                    e.printStackTrace();
-                    System.out.println(e.getMessage());
-                }
-            }                           // Voir la méthode plus haut 
-		}        
-		public void mouseMoved(MouseEvent arg0) { }
-	    });
+    public void partagerMessage(Dessin d) {
+        for (String interlocuteur : interlocuteurs.keySet()) {
+            try {
+                interlocuteurs.get(interlocuteur).afficherMessage(d);
+            } catch (RemoteException e) {
+                e.printStackTrace();
+                System.out.println("Kick de " + interlocuteur);
+                interlocuteurs.remove(interlocuteur);
+            }
+        }
     }
 
-     public void afficherMessage(Dessin d) { // Dessiner un dessin sur le canevas
+    public void afficherMessage(Dessin d) { // Dessiner un dessin sur le canevas
         Graphics g = canevas.getGraphics();
-        g.setColor( d.c );
-        g.fillRect( d.x - 5, d.y - 5, 10, 10);
+        g.setColor(d.c);
+        g.fillRect(d.x - 5, d.y - 5, 10, 10);
     }
+    
     public void dessiner(String image) throws IOException {
         if (image.endsWith(".gif")) {
             this.dessinerGif(image);
@@ -130,7 +136,8 @@ public class TableauBlanc implements ServiceTableauBlanc{
                         Color color = new Color(red, green, blue);
                         Dessin d = new Dessin();
                         d.x = x; d.y = y; d.c = color;
-                        server.distribuerMessage(d);
+                        afficherMessage(d);
+                        partagerMessage(d);
                         
                     }
                 }
@@ -150,6 +157,11 @@ public class TableauBlanc implements ServiceTableauBlanc{
         // for(int i = 0; i < ir.getNumImages(true); i++) {
         //     frames.add(ir.getRawImageType(i).createBufferedImage(ir.getWidth(i), ir.getHeight(i)));
         // }
+    }
+
+    @Override
+    public void enregisterClient(ServiceTableauBlanc s, String ip) throws RemoteException {
+        this.interlocuteurs.put(ip, s);
     }
     
 
